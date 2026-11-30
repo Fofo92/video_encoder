@@ -35,6 +35,21 @@ class IdentificationQueueFlowTest(unittest.TestCase):
             MltFrameMonitor.review_vidb_project(monitor)
         monitor.export_project.assert_not_called()
 
+    def test_confirmed_documentary_uses_catalogue_destination_without_a_second_identification(self):
+        metadata = {"record_kind": "standalone_video", "french_title": "Thorin",
+                    "genres": ["Documentaire"]}
+        monitor = SimpleNamespace(
+            review_copy_condition=Mock(return_value=True), project_path=None,
+            trim_project_writer=SimpleNamespace(vidb_result={"status": "identified", "metadata": metadata}))
+        output = Path("/videos/Documentaires/Thorin.mkv")
+        with patch("video_encoder_ui.application.select_project_output", return_value=output) as choose, \
+             patch("video_encoder_ui.application.prepare_catalogue_destination") as prepare:
+            result = MltFrameMonitor.select_output_path(monitor, Path("/videos/Thorin.mkv"), identified_review=True)
+
+        self.assertEqual(output, result)
+        choose.assert_called_once_with(monitor, output, None)
+        prepare.assert_not_called()
+
     def test_cancel_destination_returns_to_episode_choices(self):
         metadata = {"record_kind": "episode"}
         monitor = SimpleNamespace(

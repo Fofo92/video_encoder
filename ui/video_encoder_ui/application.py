@@ -675,6 +675,9 @@ class MltFrameMonitor(MultiSourceEditor, QtWidgets.QMainWindow):
             self.delete_segment
         )
 
+        self.segment_list.move_requested.connect(self.move_segment_to)
+        self.segment_list.delete_source_requested.connect(self.delete_source_segments)
+
         self.segment_list.itemSelectionChanged.connect(
             self.update_segment_navigation_actions
         )
@@ -1776,6 +1779,30 @@ class MltFrameMonitor(MultiSourceEditor, QtWidgets.QMainWindow):
         self.clear_active_markers()
         self.refresh_segment_list()
 
+    def delete_source_segments(self):
+        if self.export_status in {"running", "preflight", "confirming"}:
+            return
+        source_id = self.source_id
+        count = sum(segment.source_id == source_id for segment in self.trim_session.segments)
+        if not count:
+            return
+        answer = QtWidgets.QMessageBox.question(
+            self, "Supprimer les segments de la source",
+            f"Retirer du montage tous les segments de {self.source_path.name} ({count}) ?",
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.trim_session.remove_source_segments(source_id)
+        except ValueError as error:
+            QtWidgets.QMessageBox.warning(self, "Segments conservés", str(error))
+            return
+        self.clear_active_markers()
+        self.set_project_modified()
+        self.refresh_segment_list()
+
     def refresh_segment_list(self):
         if hasattr(self, "active_source_tracks"):
             self.active_source_tracks.show_source(self.source_path)
@@ -1827,7 +1854,9 @@ class MltFrameMonitor(MultiSourceEditor, QtWidgets.QMainWindow):
         self.clear_all_segments_action.setEnabled(
             bool(segments) and not busy
         )
-
+        self.segment_list.set_source_delete_state(
+            self.source_path.name, not busy and any(segment.source_id == self.source_id for segment in segments)
+        )
 
         active_source_color = source_colors[
             self.source_id
@@ -2236,6 +2265,12 @@ class MltFrameMonitor(MultiSourceEditor, QtWidgets.QMainWindow):
                     proposed = confirm_episode_destination(self, metadata, suggested, result.get("review_url"))
                     if proposed is None:
                         return None
+            if result.get("status") == "identified" and metadata.get("record_kind") == "standalone_video":
+                from .catalogue_destination import suggested_film_output
+
+                proposed = suggested_film_output(metadata, suggested)
+                self._destination_review_done = True
+                return select_project_output(self, proposed, self.project_path)
         suggested = prepare_catalogue_destination(
             self, self.trim_session, self.source_path, suggested, getattr(self, "trim_project_writer", None),
             continue_export=True)
