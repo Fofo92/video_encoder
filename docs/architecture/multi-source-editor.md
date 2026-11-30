@@ -14,7 +14,7 @@ permet maintenant de les préparer dans un seul projet, sans modifier les source
    disponibles. La poubelle rouge de l’en-tête retire, après confirmation, tous
    les segments de la source active. Le fichier source reste en place.
 5. Enregistrer puis encoder ou ajouter à la file comme pour un montage ordinaire.
-   Les contrôles audio existants portent sur le montage complet. Le projet reste
+   Le contrôle audio analyse des échantillons des sources utilisées. Le projet reste
    ouvrable avec toutes ses sources et les bornes de chaque segment.
 
 Le premier parcours accepte uniquement des sources ayant la même cadence exacte
@@ -32,9 +32,9 @@ sa référence existante au lieu de la dupliquer.
 ## VO et sous-titres sur un montage mixte
 
 Lorsque VIDB confirme que l’anglais est la langue originale, le mode VM ou VMST
-peut associer une piste \`eng\` ou \`en\` d’un MKV à la piste \`qaa\` d’une capture TNT.
+peut associer une piste `eng` ou `en` d’un MKV à la piste `qaa` d’une capture TNT.
 La piste VO nécessite une piste compatible sur chaque source utilisée. Le suffixe
-\`_vf\` du fichier ne détermine pas les pistes disponibles.
+`_vf` du fichier ne détermine pas les pistes disponibles.
 
 En VMST, les sous-titres français disponibles sont placés sur la chronologie du
 montage. Une portion issue d’une source sans sous-titres séparés reste sans
