@@ -180,9 +180,9 @@ Lorsqu’elle est lancée depuis l’accueil, l’ouverture d’un montage et la
 désactivées jusqu’à la fin ou à l’interruption du processus. Une relance crée un nouveau travail et conserve
 l’ancienne tentative dans l’historique.
 
-L’éditeur graphique est actuellement limité aux découpages mono-source et ne prend pas encore en
-charge les gaps présents dans un document persistant. Le moteur Ruby sait déjà exporter des montages
-multi-sources ; l’adaptation de l’interface viendra dans une étape ultérieure.
+L’éditeur graphique permet de monter plusieurs sources de même cadence dans un projet.
+Les segments peuvent être réordonnés par glisser-déposer. Les intervalles vides
+des documents persistants restent pris en charge par le moteur Ruby.
 
 Certaines sources MPEG-TS peuvent produire dans le terminal des avertissements de décodage H.264
 concernant des images de référence manquantes. Ils proviennent de MLT/libavcodec et ne sont pas
@@ -339,6 +339,5 @@ utilisateur générique.
 
 Version actuelle : **0.2.0**
 
-Le domaine de montage multi-source et son export sont fonctionnels. L’interface
-mono-source et la file graphique d’exports sont opérationnelles. L’adaptation
-de l’éditeur au montage multi-source reste à réaliser.
+Le montage multi-source est disponible dans l’éditeur et la file graphique d’exports.
+Voir le [guide du montage multi-source](docs/architecture/multi-source-editor.md).
