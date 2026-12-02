@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative '../vf_preflight_review'
+
 module VideoEncoder
   class CLI
     # Checks a persisted project's audio tracks and prints a JSON report.
@@ -17,12 +19,19 @@ module VideoEncoder
         dependency_checker.call('ffmpeg', 'ffprobe')
 
         results = service.call(project_path: argv.first)
-        output.puts(AudioPreflightReport.new.call(results))
+        output.puts(preflight_report(results))
       end
 
       private
 
       attr_reader :argv, :dependency_checker, :output
+
+      def preflight_report(results)
+        report = AudioPreflightReport.new.call(results)
+        return report unless VfPreflightReview.new.call(argv.first)
+
+        JSON.generate(JSON.parse(report).merge('vf_suggested' => true))
+      end
 
       def service
         @service ||= CheckTrimProjectAudioFile.new(

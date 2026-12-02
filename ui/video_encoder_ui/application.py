@@ -2386,9 +2386,19 @@ class MltFrameMonitor(MultiSourceEditor, QtWidgets.QMainWindow):
             ),
             QtWidgets.QMessageBox.ButtonRole.AcceptRole,
         )
+        vf_button = None
+        if report.get("vf_suggested") is True:
+            message_box.setInformativeText(
+                "VF suggérée : les pistes françaises et qaa sont identiques sur les segments retenus. "
+                "Aucun paquet de sous-titres n’a été détecté dans les pistes sélectionnées."
+            )
+            vf_button = message_box.addButton("Utiliser VF pour cet export", QtWidgets.QMessageBox.ButtonRole.ActionRole)
+            action_button.setText("Conserver VMST")
         message_box.setDefaultButton(cancel_button)
         message_box.exec()
 
+        if vf_button is not None and message_box.clickedButton() is vf_button:
+            return "use_vf"
         return message_box.clickedButton() is action_button
 
     def audio_preflight_succeeded(self, report):
@@ -2417,6 +2427,10 @@ class MltFrameMonitor(MultiSourceEditor, QtWidgets.QMainWindow):
         )
 
         if self.pending_export != pending_export:
+            return
+
+        if confirmed == "use_vf":
+            self.run_vf_preflight(pending_export[0])
             return
 
         self.pending_export = None
@@ -2496,6 +2510,15 @@ class MltFrameMonitor(MultiSourceEditor, QtWidgets.QMainWindow):
                 "Export indisponible",
                 str(error)
             )
+
+    def run_vf_preflight(self, project_path):
+        from .original_language_review import use_vf_for_export
+
+        try:
+            use_vf_for_export(self, project_path)
+            self.audio_preflight_runner.start(project_path)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.audio_preflight_failed(str(error))
 
     def audio_preflight_failed(self, message):
         if self.audio_preflight_cancel_prompt_active:

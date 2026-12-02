@@ -101,6 +101,37 @@ def confirm_copy_version(parent, versions, proposed, *, catalogue_hint=False):
     return choices[version] if accepted else None
 
 
+FRANCOPHONE_COPRODUCERS = {"belgique", "suisse", "luxembourg", "canada", "monaco"}
+
+
+def with_vf_review(selection, result, scope):
+    if selection["mode"] != "original_with_subtitles":
+        return selection
+    evidence = dict(selection.get("evidence") or {})
+    evidence.pop("review_vf", None)
+    if bound_mode(result, scope) == "original_with_subtitles":
+        metadata = result["metadata"]
+        countries = {country.strip().casefold() for country in metadata.get("countries", []) or []
+                     if isinstance(country, str)}
+        if (metadata.get("record_kind") == "standalone_video" and metadata.get("language_version") == "VMST"
+                and "france" in countries and countries & FRANCOPHONE_COPRODUCERS):
+            evidence["review_vf"] = True
+    if evidence or "evidence" in selection:
+        return {**selection, "evidence": evidence}
+    return selection
+
+
+def use_vf_for_export(monitor, project_path):
+    from .trim_project_file_writer import TrimProjectFileWriter
+
+    path = Path(project_path)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    selection = {"mode": "french_only", "scope": selection_scope(document), "confirmed_by": "user"}
+    document["track_selection"] = selection
+    TrimProjectFileWriter.write_atomic(path, json.dumps(document, ensure_ascii=False, indent=2) + "\n")
+    monitor.trim_session.track_selection = selection
+
+
 def prepare_track_selection(monitor, project_path, choose=None):
     from .trim_project_file_writer import TrimProjectFileWriter
     from .track_options import track_capabilities
@@ -125,7 +156,11 @@ def prepare_track_selection(monitor, project_path, choose=None):
             if (mode is None or mode == previous["mode"]) and (
                     previous.get("confirmed_by") == "user" or not (
                         copies_to_review(result, scope) or catalogue_vf_to_review(result, scope))):
-                monitor.trim_session.track_selection = previous
+                selection = with_vf_review(previous, result, scope)
+                if selection != previous:
+                    document["track_selection"] = selection
+                    TrimProjectFileWriter.write_atomic(path, json.dumps(document, ensure_ascii=False, indent=2) + "\n")
+                monitor.trim_session.track_selection = selection
                 return True
         else:
             mode = bound_mode(result, scope)
@@ -159,6 +194,7 @@ def prepare_track_selection(monitor, project_path, choose=None):
         elif origin == "source_default":
             selection["evidence"] = {"policy": "prefer_vmst_when_uncertain",
                                      "inspected_sources": list(capabilities["inspections"])}
+        selection = with_vf_review(selection, result, scope)
         document["track_selection"] = selection
         TrimProjectFileWriter.write_atomic(path, json.dumps(document, ensure_ascii=False, indent=2) + "\n")
         monitor.trim_session.track_selection = selection
