@@ -2,6 +2,8 @@
 
 require_relative 'quarantine_files'
 
+require_relative 'export_receipt_path'
+
 module VideoEncoder
   # Proof captured in the ledger before the intermediate export is purged.
   class QuarantineCopyOrigin
@@ -36,8 +38,8 @@ module VideoEncoder
     def verify_archive(source, receipt)
       output = receipt.fetch('output_path')
       manifest = @proof.fetch('manifest')
-      check(manifest[output] == source && manifest["#{output}.video_encoder-export.json"] ==
-            "#{source}.video_encoder-export.json", 'Manifeste de remplacement incohérent.')
+      check(manifest[output] == source && ExportReceiptPath.archived(manifest, output) ==
+            ExportReceiptPath.adjacent(source), 'Manifeste de remplacement incohérent.')
       check(receipt['format'] == 'video_encoder.completed_export' && receipt['version'] == 1,
             'Reçu initial non reconnu.')
       signature = @proof.fetch('archived_signature')

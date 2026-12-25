@@ -97,7 +97,7 @@ class CatalogueDestinationTest(unittest.TestCase):
         self.assertEqual(self.proposed.parent, result.parent)
 
     def test_does_not_duplicate_an_identical_original_title(self):
-        result = destination.suggested_film_output(self.metadata(original_title='Adieu Philippine'), self.proposed, self.root)
+        result = destination.suggested_film_output(self.metadata(original_title='Adieu Philippine', language_version='VF'), self.proposed, self.root)
         self.assertEqual('Adieu Philippine.mkv', result.name)
 
     def test_keeps_a_distinct_original_title_and_never_uses_slashes_in_a_filename(self):

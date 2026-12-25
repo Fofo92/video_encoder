@@ -99,11 +99,18 @@ class TrimSession:
             raise ValueError("Position de segment invalide")
         proposed = list(self._segments)
         proposed.insert(target, proposed.pop(index))
-        for previous, current in zip(proposed, proposed[1:]):
-            if previous.source_id == current.source_id and current.start_frame <= previous.end_frame + 1:
-                raise ValueError("Deux plages successives d’une même source doivent rester dans l’ordre, "
-                                 "sans chevauchement ni contiguïté.")
-        self._segments = proposed
+        self._set_segment_order(proposed)
+
+    def remove_source_segments(self, source_id):
+        self._set_segment_order([segment for segment in self._segments if segment.source_id != source_id])
+
+    def _set_segment_order(self, segments):
+        for previous, current in zip(segments, segments[1:]):
+            if (previous.source_id == current.source_id
+                    and current.start_frame <= previous.end_frame + 1
+                    and previous.start_frame <= current.end_frame + 1):
+                raise ValueError("Deux plages successives d’une même source ne peuvent ni se chevaucher ni se toucher.")
+        self._segments = segments
 
     def clear_segments(self):
         self._segments.clear()

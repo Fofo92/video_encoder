@@ -22,6 +22,11 @@ class DocumentaryDestinationTest(unittest.TestCase):
             {"french_title": "Les glaces", "genres": ["Documentaire"]}, Path("/videos/capture.mkv"))
         self.assertEqual(result, Path("/videos/Documentaires/Les glaces.mkv"))
 
+    def test_theatre_uses_its_own_root_even_with_a_second_genre(self):
+        result = destination.suggested_film_output(
+            {"french_title": "La pièce", "genres": ["Comédie", "Théâtre"]}, Path("/videos/capture.mkv"))
+        self.assertEqual(result, Path("/videos/Théâtre/La pièce.mkv"))
+
     def test_documentary_source_gives_context_even_without_external_identification(self):
         self.assertEqual(destination.documentary_fallback(
             Path("/videos/Les glaces.json"), Path("/videos/Documentaires/source.m2t")),

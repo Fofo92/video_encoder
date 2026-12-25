@@ -6,10 +6,9 @@ module VideoEncoder
   # Serializes audio preflight results for external consumers.
   class AudioPreflightReport
     def call(results)
-      JSON.generate(
-        version: 1,
-        audio_checks: results.map { |result| serialize_result(result) }
-      )
+      report = results.is_a?(Hash) ? results : { audio_checks: results }
+      checks = report.fetch(:audio_checks).map { |result| serialize_result(result) }
+      JSON.generate(report.merge(version: 1, audio_checks: checks))
     end
 
     private

@@ -24,6 +24,7 @@ module VideoEncoder
   COMMANDS = {
     'version' => :print_version,
     'move-project' => :move_project,
+    'rename-folder' => :rename_folder,
     'remove-project' => :remove_project_files,
     'project-trash' => :project_trash,
     'quarantine' => :manage_quarantine,
@@ -52,6 +53,7 @@ module VideoEncoder
       video_encoder project-trash [list | register ROOT | restore DIRECTORY TOKEN | purge DIRECTORY TOKEN]
       video_encoder remove-project <project.json> [--dependencies] [--confirm TOKEN]
       video_encoder move-project <project.json> --directory <folder> [--name NAME] [--preview]
+      video_encoder rename-folder <folder> --name NAME [--apply]
       video_encoder run-trim-exports [--once | --job JOB_ID]
       video_encoder enqueue-trim-export <project.json> --output <movie.mkv>
       video_encoder remove-job <job_id>
@@ -133,6 +135,11 @@ module VideoEncoder
 
     def move_project
       MoveProjectCommand.new(argv: @argv, database: database).run
+    end
+
+    def rename_folder
+      script = File.expand_path('folder_rename.py', __dir__)
+      exec('python3', script, File.expand_path(config.database), *@argv)
     end
 
     def preflight_audio

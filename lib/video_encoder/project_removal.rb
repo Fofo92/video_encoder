@@ -6,6 +6,8 @@ require 'fileutils'
 require_relative 'project_removal_recovery'
 require_relative 'project_trash_registry'
 
+require_relative 'export_receipt_path'
+
 module VideoEncoder
   class ProjectRemovalError < StandardError; end
 
@@ -99,8 +101,8 @@ module VideoEncoder
       outputs.concat(%w[.mkv .m4v .mp4].map { |extension| project.sub(/\.json\z/, extension) })
       outputs = outputs.map { |path| File.expand_path(path) }.uniq
       outputs.reject! { |path| sources.include?(canonical(path)) }
-      outputs.flat_map { |path| [path, "#{path}.video_encoder-export.json"] }
-             .select { |path| File.exist?(path) || File.symlink?(path) }.uniq
+      files = outputs.flat_map { |path| [path, ExportReceiptPath.resolve(path, error: ProjectRemovalError)] }
+      files.select { |path| File.exist?(path) || File.symlink?(path) }.uniq
     end
 
     def validate_files(files, sources)

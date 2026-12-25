@@ -31,7 +31,7 @@ module VideoEncoder
       # Interrupts must not arrive between spawning and registering a child.
       Thread.handle_interrupt(Interrupt => :never) do
         File.open(command.fetch(:log_path), 'wb') do |log|
-          pid = Process.spawn(*command.fetch(:argv), out: log, err: log)
+          pid = Process.spawn(*command.fetch(:argv), **command.fetch(:options, {}), out: log, err: log)
           active[pid] = command
         end
       end

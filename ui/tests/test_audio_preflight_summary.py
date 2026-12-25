@@ -54,6 +54,17 @@ class AudioPreflightSummaryTest(unittest.TestCase):
         text, _ = audio_preflight_summary({"audio_checks": []}, "/videos/Film.mkv")
         self.assertIn("Aucune piste audio à contrôler.", text)
 
+    def test_shows_export_mode_and_subtitle_plan_for_each_source(self):
+        report = {"mode": "original_with_subtitles", "audio_checks": [check()],
+                  "subtitle_selection": [
+                      {"source": check()["source"], "track_index": 5, "language": "fra"},
+                      {"source": "/commun/autre.m2t", "track_index": None},
+                  ]}
+        text, _ = audio_preflight_summary(report, "/videos/Film.mkv")
+        self.assertIn("Sources et pistes — VMST", text)
+        self.assertIn("Sous-titres · piste 5 · fra — extraction à l’export", text)
+        self.assertIn("<b>autre.m2t</b><br>Sous-titres · aucune piste sélectionnée", text)
+
 
 if __name__ == "__main__":
     unittest.main()

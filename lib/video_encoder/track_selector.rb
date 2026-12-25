@@ -6,8 +6,20 @@ module VideoEncoder
     FRENCH_CODES = %w[fra fre].freeze
     ORIGINAL_VERSION_CODES = %w[qaa].freeze
 
+    def self.for_selection(selection, fallback:)
+      evidence = selection&.fetch('evidence', nil)
+      evidence = evidence['original_language_evidence'] if evidence.is_a?(Hash)
+      english = evidence.is_a?(Hash) && evidence.values_at('status', 'language', 'provider') == %w[foreign en tmdb]
+      mode = selection&.fetch('mode', nil)
+      original_mode = %w[original_with_subtitles original_without_subtitles].include?(mode)
+      return for_mode(mode, fallback:) unless english && original_mode
+
+      new(forced_only: mode == 'original_without_subtitles', original_codes: %w[qaa eng en])
+    end
+
     def self.for_mode(mode, fallback:)
       case mode
+      when 'silent' then new(silent: true, skip_subtitles: true)
       when 'french_only' then new(french_only: true)
       when 'french_with_burned_subtitles' then new(french_only: true, skip_subtitles: true)
       when 'original_without_subtitles' then new(forced_only: true)
@@ -15,10 +27,13 @@ module VideoEncoder
       end
     end
 
-    def initialize(french_only: false, forced_only: false, skip_subtitles: false)
+    def initialize(french_only: false, forced_only: false, skip_subtitles: false,
+                   original_codes: ORIGINAL_VERSION_CODES, silent: false)
+      @silent = silent
       @french_only = french_only
       @forced_only = forced_only
       @skip_subtitles = skip_subtitles
+      @original_codes = original_codes
     end
 
     def select(media)
@@ -33,6 +48,8 @@ module VideoEncoder
       french = build_audio_output(media_sources, :french) do |track|
         french?(track)
       end
+
+      return [french || soundtrack_output(media_sources)] if @silent
 
       if @french_only
         raise ArgumentError, 'Aucune piste audio française disponible pour chaque source.' unless french
@@ -54,6 +71,7 @@ module VideoEncoder
     end
 
     def select_subtitle_tracks(media_sources)
+      return {} if @skip_subtitles
       return {} unless @french_only || complete_original_audio?(media_sources)
 
       media_sources.each_with_object({}) do |media, tracks_by_source|
@@ -81,6 +99,7 @@ module VideoEncoder
       usable = tracks.reject(&:visual_impaired)
 
       french = usable.find { |track| french?(track) }
+      return [french || usable.first].compact if @silent
       return [french].compact if @french_only
 
       original = usable.find { |track| original_version?(track) }
@@ -111,7 +130,17 @@ module VideoEncoder
     end
 
     def original_version?(track)
-      ORIGINAL_VERSION_CODES.include?(track.language)
+      @original_codes.include?(track.language)
+    end
+
+    def soundtrack_output(media_sources)
+      tracks = media_sources.to_h do |media|
+        usable = media.audio_tracks.reject(&:visual_impaired)
+        [media, usable.find { |track| french?(track) } || usable.first]
+      end
+      raise ArgumentError, 'Bande-son manquante pour une source du film muet.' if tracks.value?(nil)
+
+      AudioOutputTrack.new(role: :original, tracks_by_source: tracks)
     end
 
     def build_audio_output(media_sources, role, &predicate)

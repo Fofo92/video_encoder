@@ -1,6 +1,7 @@
 import json
 import stat
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 
@@ -41,14 +42,40 @@ class CompletedSource:
     outputs: tuple
 
 
+def finished_timestamp(job):
+    try:
+        return datetime.fromisoformat(job["finished_at"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return float("-inf")
+
+
+def export_key(job):
+    return job.get("input_path"), job.get("output_path")
+
+
+def superseded_attempt(job, successes):
+    success = successes.get(export_key(job))
+    if success is None or job.get("status") not in {"failed", "interrupted"}:
+        return False
+    if job.get("status") == "failed" and (job.get("error") or "").startswith("output already exists:"):
+        return True
+    return finished_timestamp(job) < finished_timestamp(success)
+
+
 class SourceCompletionPlan:
     def __init__(self, capture_root="/commun/to_be_cut"):
         self.capture_root = Path(capture_root).resolve()
 
     def collect(self, jobs):
+        jobs = [job for job in jobs if job.get("kind") == "trim_export"]
+        successes = {}
+        for job in sorted(jobs, key=finished_timestamp):
+            if job.get("status") == "done" and all(export_key(job)):
+                successes[export_key(job)] = job
+
         completed, blocked = {}, set()
         for job in jobs:
-            if job.get("kind") != "trim_export":
+            if superseded_attempt(job, successes):
                 continue
             try:
                 sources = project_sources(job["input_path"])

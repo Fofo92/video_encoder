@@ -22,7 +22,8 @@ class ValidatedCatalogueChoicesTest(unittest.TestCase):
                     'series_original_title': 'La vérité sur les envahisseurs',
                     'series_titles': ['La vérité sur les envahisseurs'],
                     'series_genres': ['Documentaire'], 'series_countries': ['France'],
-                    'countries': ['France'], 'french_title': 'Des animaux et des plantes nuisibles ?',
+                    'countries': ['France'], 'language_version': 'VF',
+                    'french_title': 'Des animaux et des plantes nuisibles ?',
                     'original_title': 'Des animaux et des plantes nuisibles ?'}
         with patch('video_encoder_ui.episode_destination.series_directories', return_value=[]):
             result = suggested_episode_output(metadata, Path('/videos/capture.mkv'))

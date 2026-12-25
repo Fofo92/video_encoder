@@ -5,6 +5,9 @@ require 'json'
 require 'open3'
 require 'tempfile'
 require 'time'
+require_relative 'export_sources'
+
+require_relative 'export_receipt_path'
 
 module VideoEncoder
   # Records the final output only after a completed project export.
@@ -37,8 +40,9 @@ module VideoEncoder
     def project_binding(project_json)
       project = JSON.parse(project_json)
       metadata = project.slice('project_id', 'vidb', 'copy_condition', 'version_change')
+      metadata['track_mode'] = 'silent' if project.dig('track_selection', 'mode') == 'silent'
       metadata['vidb'] = metadata['vidb'].slice('record_id', 'binding_token') if metadata['vidb'].is_a?(Hash)
-      metadata
+      metadata.merge(ExportSources.call(project))
     end
 
     def probe(path)
@@ -55,13 +59,15 @@ module VideoEncoder
 
     def roles(project)
       sources = project.segments.map(&:source).uniq
-      tracks = TrackSelector.new.select_audio_outputs(sources)
+      selection = project.track_selection if project.respond_to?(:track_selection)
+      selector = TrackSelector.for_selection(selection, fallback: TrackSelector.new)
+      tracks = selector.select_audio_outputs(sources)
       tracks.select { |track| track.complete_for?(sources) }.map { |track| track.role.to_s }
     end
 
     def write(path, document)
-      destination = "#{path}.video_encoder-export.json"
-      Tempfile.create(['.video-encoder-export-', '.json'], File.dirname(path)) do |file|
+      destination = ExportReceiptPath.resolve(path)
+      Tempfile.create(['.video-encoder-export-', '.json'], File.dirname(destination)) do |file|
         file.write(JSON.pretty_generate(document))
         file.flush
         file.fsync

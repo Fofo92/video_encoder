@@ -31,15 +31,17 @@ def review_proposal(monitor):
 
 
 def revised_destination(monitor, current):
-    from .catalogue_destination import suggested_film_output
-    from .episode_destination import suggested_episode_output
-
     writer = getattr(monitor, 'trim_project_writer', None)
     result = getattr(writer, 'vidb_result', None) or {}
     metadata = result.get('metadata', {})
     if metadata.get('record_kind') == 'episode':
-        return suggested_episode_output(metadata, current)
+        from .episode_destination import suggested_episode_output
+
+        # The current directory may belong to the series being replaced.
+        return suggested_episode_output(metadata, Path('/videos') / Path(current).name)
     if metadata.get('record_kind') == 'standalone_video':
+        from .catalogue_destination import suggested_film_output
+
         return suggested_film_output(metadata, current)
     return Path(current)
 

@@ -66,6 +66,51 @@ class CopyVersionReplacementTest(unittest.TestCase):
         with self.db() as db:
             return db.execute("SELECT id,project_path,output_path,status FROM jobs ORDER BY id").fetchall()
 
+    def update_project_binding(self, binding):
+        document = json.loads(self.project.read_text())
+        document["vidb"] = binding
+        self.project.write_bytes(MODULE.encoded(document))
+        receipt = json.loads(self.receipt.read_text())
+        receipt["project_sha256"] = MODULE.digest(self.project.read_bytes())
+        self.receipt.write_bytes(MODULE.encoded(receipt))
+
+    def test_full_project_metadata_is_not_confused_with_a_different_receipt_binding(self):
+        self.old_export_receipt()
+        self.old.unlink()
+        binding = {"record_id": 42, "binding_token": "binding", "project_id": "same-project",
+                   "metadata": {"language_version": "VOST"}, "record_title": "Monstres gentils",
+                   "selection_url": "https://vidb.example/selection", "status": "identified"}
+        self.update_project_binding(binding)
+        self.assertEqual(self.replace(preview=True)["project_path"], str(self.old))
+        self.assertFalse(self.old.exists())
+        self.replace()
+        document = json.loads(self.old.read_text())
+        receipt = json.loads(Path(str(self.source) + MODULE.SUFFIX).read_text())
+        self.assertEqual(document["vidb"], binding)
+        self.assertEqual(receipt["vidb"], {"record_id": 42, "binding_token": "binding"})
+
+    def test_a_different_record_or_binding_token_still_blocks_replacement(self):
+        jobs = self.jobs()
+        before = self.source.read_bytes()
+        for key, value in [("record_id", 99), ("binding_token", "different-token")]:
+            binding = {"record_id": 42, "binding_token": "binding", "status": "identified"}
+            binding[key] = value
+            self.update_project_binding(binding)
+            with self.assertRaisesRegex(ValueError, "Le reçu ne prouve pas"):
+                self.replace()
+            self.assertEqual(self.jobs(), jobs)
+            self.assertEqual(self.source.read_bytes(), before)
+            self.assertTrue(self.project.exists())
+            self.assertFalse((self.root / ".video_encoder_trash").exists())
+
+    def test_the_complete_receipt_binding_is_required_even_when_project_metadata_is_present(self):
+        self.update_project_binding({"record_id": 42, "binding_token": "binding", "status": "identified"})
+        receipt = json.loads(self.receipt.read_text())
+        receipt["vidb"].pop("binding_token")
+        self.receipt.write_bytes(MODULE.encoded(receipt))
+        with self.assertRaisesRegex(ValueError, "Le reçu ne prouve pas"):
+            self.replace()
+
     def test_preview_shows_archival_and_replacement_without_changing_files_or_history(self):
         before = {p.name: p.read_bytes() for p in self.root.iterdir() if p.suffix != ".sqlite3"}
         jobs = self.jobs()

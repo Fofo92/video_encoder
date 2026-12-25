@@ -4,6 +4,8 @@ require 'digest'
 require 'fileutils'
 require_relative 'project_relocation_document'
 
+require_relative 'export_receipt_path'
+
 module VideoEncoder
   # Copies first, commits the queue changes, then removes the old paths.
   # A failure before commit leaves every original file intact.
@@ -151,7 +153,10 @@ module VideoEncoder
 
     def add_output(path)
       add(path, output_destination(path))
-      receipt = "#{path}.video_encoder-export.json"
+      receipt = ExportReceiptPath.resolve(path, error: ProjectRelocationError)
+      destination = ExportReceiptPath.resolve(output_destination(path), error: ProjectRelocationError)
+      raise ProjectRelocationError, "Reçu déjà présent : #{destination}" if File.exist?(destination)
+
       return unless File.exist?(receipt)
 
       document = JSON.parse(File.read(receipt))
@@ -166,7 +171,7 @@ module VideoEncoder
       if document['project_sha256'] == Digest::SHA256.hexdigest(@original_project_bytes)
         document['project_sha256'] = Digest::SHA256.hexdigest(@project_bytes)
       end
-      add(receipt, "#{output_destination(path)}.video_encoder-export.json", JSON.pretty_generate(document))
+      add(receipt, destination, JSON.pretty_generate(document))
     end
 
     def add(source, destination, bytes = nil)

@@ -1,4 +1,5 @@
 from pathlib import Path
+from unicodedata import combining, normalize
 
 from PySide6 import QtCore, QtWidgets
 
@@ -14,6 +15,11 @@ class ProjectTrashDialog(QtWidgets.QDialog):
         self.setWindowTitle("Corbeille des projets")
         self.resize(960, 450)
         layout = QtWidgets.QVBoxLayout(self)
+        self.search = QtWidgets.QLineEdit()
+        self.search.setPlaceholderText("Rechercher un nom d’œuvre")
+        self.search.setAccessibleName("Rechercher un nom d’œuvre")
+        self.search.setClearButtonEnabled(True)
+        layout.addWidget(self.search)
         self.table = QtWidgets.QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["Projet", "Date de suppression", "Taille", "Emplacement d’origine"])
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
@@ -46,6 +52,7 @@ class ProjectTrashDialog(QtWidgets.QDialog):
         self.refresh_button.clicked.connect(self.refresh)
         self.add_button.clicked.connect(self.add_root)
         self.table.itemSelectionChanged.connect(self.update_buttons)
+        self.search.textChanged.connect(self.filter_entries)
         self.refresh()
 
     @staticmethod
@@ -71,6 +78,19 @@ class ProjectTrashDialog(QtWidgets.QDialog):
         self.warning.setVisible(bool(self.errors))
         total = sum(entry['bytes'] for entry in self.entries)
         self.summary.setText(f"{len(self.entries)} projet(s) — {self.size_label(total)} — conservation sans limite de durée")
+        self.filter_entries()
+
+    @staticmethod
+    def search_key(text):
+        return "".join(char for char in normalize("NFD", text.casefold()) if not combining(char))
+
+    def filter_entries(self):
+        query = self.search_key(self.search.text().strip())
+        self.table.clearSelection()
+        for row, entry in enumerate(self.entries):
+            paths = [entry.get('project') or "", *entry['files']]
+            visible = not query or any(query in self.search_key(Path(path).name) for path in paths)
+            self.table.setRowHidden(row, not visible)
         self.update_buttons()
 
     def selected_entries(self):
@@ -81,7 +101,7 @@ class ProjectTrashDialog(QtWidgets.QDialog):
         selected = bool(self.selected_entries())
         self.restore_button.setEnabled(selected)
         self.purge_button.setEnabled(selected)
-        self.empty_button.setEnabled(bool(self.entries) and not self.errors)
+        self.empty_button.setEnabled(bool(self.entries) and not self.errors and not self.search.text().strip())
 
     def add_root(self):
         path = QtWidgets.QFileDialog.getExistingDirectory(self, "Dossier contenant une corbeille de projets")

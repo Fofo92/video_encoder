@@ -1,5 +1,6 @@
 from PySide6 import QtCore, QtWidgets
 from .project_destination import select_project_output
+from .window_activation import reveal_window
 
 from video_encoder_ui.trim_export_queue_client import (
     TrimExportQueueError,
@@ -42,10 +43,8 @@ class TrimExportQueueController:
 
     def show(self):
         if self.dialog is not None:
+            reveal_window(self.dialog)
             self.refresh(self.dialog)
-            self.dialog.show()
-            self.dialog.raise_()
-            self.dialog.activateWindow()
             return
         try:
             jobs = self.client.list_jobs()

@@ -56,7 +56,8 @@ RSpec.describe VideoEncoder::TrimExporter, 'parallel audio' do
       expect(limit).to eq(2)
       expect(commands.length).to eq(2)
       commands.each_with_index do |command, index|
-        document = REXML::Document.new(File.read(command[:argv][2]))
+        project_path = File.expand_path(command[:argv][2], command[:options][:chdir])
+        document = REXML::Document.new(File.read(project_path))
         expect(document.elements['mlt/chain/property[@name="video_index"]'].text).to eq('-1')
         expect(document.elements['mlt/chain/property[@name="audio_index"]'].text).to eq((index + 1).to_s)
         expect(document.elements['mlt/playlist/entry'].attributes['in']).to eq('50')
@@ -64,7 +65,8 @@ RSpec.describe VideoEncoder::TrimExporter, 'parallel audio' do
       end
       # Completion order must not change the audio stream order in the final file.
       commands.reverse_each do |command|
-        File.write(command[:argv][4].delete_prefix('avformat:'), 'audio')
+        output_path = command[:argv][4].delete_prefix('avformat:')
+        File.write(File.expand_path(output_path, command[:options][:chdir]), 'audio')
       end
     end
 

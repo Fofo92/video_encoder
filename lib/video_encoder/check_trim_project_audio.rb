@@ -13,7 +13,7 @@ module VideoEncoder
     def call(trim_project:, confirmed_audio_tracks_by_source: {})
       sources = trim_project.segments.map(&:source).uniq
       selection = trim_project.track_selection if trim_project.respond_to?(:track_selection)
-      selector = TrackSelector.for_mode(selection&.fetch('mode', nil), fallback: @selector)
+      selector = TrackSelector.for_selection(selection, fallback: @selector)
 
       samples = planner.call(
         trim_project: trim_project,

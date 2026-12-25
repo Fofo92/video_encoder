@@ -21,9 +21,10 @@ RSpec.describe VideoEncoder::MltRenderer do
 
     commands = inputs.map do |input|
       {
-        argv: ['melt-7', '-progress2', input[:project_path], '-consumer',
-               "avformat:#{input[:output_path]}", 'acodec=aac', 'ab=160k', 'vn=1'],
-        log_path: "#{input[:output_path]}.log"
+        argv: ['melt-7', '-progress2', "./#{File.basename(input[:project_path])}", '-consumer',
+               "avformat:./#{File.basename(input[:output_path])}", 'acodec=aac', 'ab=160k', 'vn=1'],
+        log_path: "#{input[:output_path]}.log",
+        options: { chdir: 'tmp' }
       }
     end
     expect(parallel_runner).to have_received(:run).with(commands, limit: 2)

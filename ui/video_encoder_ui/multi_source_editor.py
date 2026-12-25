@@ -185,10 +185,12 @@ class MultiSourceEditor:
         self.activate_source(source.identifier)
 
     def move_selected_segment(self, offset):
+        index = self.segment_list.currentRow()
+        self.move_segment_to(index, index + offset)
+
+    def move_segment_to(self, index, target):
         if self.export_status in {"running", "preflight", "confirming"}:
             return
-        index = self.segment_list.currentRow()
-        target = index + offset
         if not 0 <= index < len(self.trim_session.segments) or not 0 <= target < len(self.trim_session.segments):
             return
         try:

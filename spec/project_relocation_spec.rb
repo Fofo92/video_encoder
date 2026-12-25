@@ -4,6 +4,7 @@ require 'tmpdir'
 require 'fileutils'
 require 'sequel'
 require_relative '../lib/video_encoder/project_relocation'
+require_relative '../lib/video_encoder/quarantine_ledger'
 require_relative '../lib/video_encoder/domain/status'
 require_relative '../lib/video_encoder/domain/trim_export_job'
 require_relative '../lib/video_encoder/persistence/job_repository'
@@ -412,5 +413,35 @@ RSpec.describe VideoEncoder::ProjectRelocation, 'reusing a removed project name'
     expect(@db[:jobs].all).to eq(before)
     expect(File.read(@output)).to eq('new VMST')
     expect(File.exist?(File.join(@old, 'Nouveau.json'))).to be(false)
+  end
+end
+
+RSpec.describe VideoEncoder::ProjectRelocation, 'quarantined captures' do
+  include_context 'project relocation files'
+
+  it 'updates both active captures and retains each previous path after successive moves' do
+    File.binwrite(@output, 'encoded video')
+    VideoEncoder::QuarantineLedger.new(database: @db, root: @root)
+    original = { 'project' => @project, 'output' => @output }
+    other = { 'project' => '/videos/other.json', 'output' => '/videos/other.mkv' }
+    add_capture('first', [original, other])
+    add_capture('second', [original])
+    expiry = @db[:quarantine_sources].select_map(:delete_after)
+
+    middle_project = move_project
+    middle = { 'project' => middle_project, 'output' => middle_project.sub(/\.json\z/, '.mkv') }
+    final_project = described_class.new(@db).call(middle_project, @new, name: 'Final')
+    final = { 'project' => final_project, 'output' => final_project.sub(/\.json\z/, '.mkv'),
+              'supersedes' => [original, middle] }
+
+    saved = @db[:quarantine_sources].order(:id).select_map(:projects).map { |value| JSON.parse(value) }
+    expect(saved).to eq([[final, other], [final]])
+    expect(@db[:quarantine_sources].select_map(:delete_after)).to eq(expiry)
+  end
+
+  def add_capture(name, projects)
+    @db[:quarantine_sources].insert(path: "/quarantine/#{name}.m2t", original: "/captures/#{name}.m2t",
+                                    entered_at: '2026-11-01T00:00:00Z', delete_after: '2026-12-01T00:00:00Z',
+                                    signature: '[]', projects: JSON.generate(projects))
   end
 end

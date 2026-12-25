@@ -2,13 +2,15 @@
 
 require 'json'
 
+require_relative 'export_receipt_path'
+
 module VideoEncoder
   # A retained receipt can locate a missing historical output without reserving its old name.
   class RemovedOutputReference
-    SUFFIX = '.video_encoder-export.json'
+    SUFFIX = ExportReceiptPath::SUFFIX
 
     def call(data, paths, directory)
-      receipt = data["#{paths.last}#{SUFFIX}"]
+      receipt = ExportReceiptPath.archived(data, paths.last)
       return unless receipt_file?(receipt, directory)
       return unless matching_receipt?(receipt, paths)
 

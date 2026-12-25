@@ -22,10 +22,10 @@ module VideoEncoder
       @logger = logger
     end
 
-    def run(*command)
+    def run(*command, **)
       logger&.info(command.join(' '))
 
-      result = executor.system(*command, exception: false)
+      result = executor.system(*command, **, exception: false)
       return true if result
 
       status = result == false ? Process.last_status : nil

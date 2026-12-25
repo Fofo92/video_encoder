@@ -194,6 +194,7 @@ class DvdImportDialog(QtWidgets.QDialog):
         self.client = client
         self.menu_selection = None
         self.menu_episodes = {}
+        self.menu_edition = {}
         self.setWindowTitle('Préparer un DVD pour la file d’encodage')
         self.setMinimumWidth(640)
         layout = QtWidgets.QFormLayout(self)
@@ -245,6 +246,7 @@ class DvdImportDialog(QtWidgets.QDialog):
     def scan(self):
         self.menu_selection = None
         self.menu_episodes.clear()
+        self.menu_edition.clear()
         try:
             device = self.device.text().strip()
             titles = helper(self, 'Analyse des titres DVD…', 'scan', device)
@@ -301,6 +303,7 @@ class DvdImportDialog(QtWidgets.QDialog):
             choices[key] = row
         if not choices:
             raise ValueError('Aucun des titres proposés ne figure dans l’analyse du disque.')
+        self.menu_edition = {key: result[key] for key in ('dvd_edition_id', 'ean') if result.get(key) is not None}
         self.menu_episodes = {row['dvd_title']: (result['series_title'], row) for row in choices.values()}
         for label, row in choices.items():
             self.titles.setItemText(title_indexes[row['dvd_title']], label)
@@ -350,7 +353,8 @@ class DvdImportDialog(QtWidgets.QDialog):
             if record_id is not None:
                 series, episode = self.menu_episodes[title['title']]
                 copied['menu_episode'] = {
-                    'record_id': record_id, 'series': series, 'season': episode['season'], 'episode': episode['episode']
+                    'record_id': record_id, 'series': series, 'season': episode['season'], 'episode': episode['episode'],
+                    **self.menu_edition
                 }
             write_new(directory / 'dvd-source.json', copied)
             self.finish_copy(copied)

@@ -106,6 +106,20 @@ class TrimExportQueueControllerTest(
         dialog.remove_requested.connect.assert_called_once()
         dialog.exec.assert_called_once_with()
 
+    def test_show_restores_the_attached_queue_without_starting_or_replacing_it(self):
+        controller = TrimExportQueueController(Mock(), Mock(is_running=True), Mock())
+        dialog = Mock()
+        controller.attach(dialog)
+        with patch("video_encoder_ui.trim_export_queue_controller.reveal_window") as reveal, \
+             patch.object(controller, "refresh") as refresh:
+            controller.show()
+        reveal.assert_called_once_with(dialog)
+        refresh.assert_called_once_with(dialog)
+        self.assertIs(controller.dialog, dialog)
+        controller.dialog_class.assert_not_called()
+        controller.runner.start.assert_not_called()
+        dialog.exec.assert_not_called()
+
     def test_forwards_progress_to_the_displayed_dialog(self):
         runner = Mock()
         dialog = Mock()

@@ -12,7 +12,7 @@ from .vidb_modal_browser import open_vidb_modal
 
 
 def suggested_film_output(metadata, suggested, film_root=Path("/videos/Films"),
-                          documentary_root=Path("/videos/Documentaires")):
+                          documentary_root=Path("/videos/Documentaires"), theatre_root=Path("/videos/Théâtre")):
     from .title_convention import title_with_original
 
     title = title_with_original(metadata)
@@ -20,12 +20,14 @@ def suggested_film_output(metadata, suggested, film_root=Path("/videos/Films"),
     basename = basename.encode("utf-8")[:220].decode("utf-8", errors="ignore")
     if not basename:
         return Path(suggested)
-    documentary = any(genre_key(value) == "documentaire" for value in metadata.get("genres", [])
-                      if isinstance(value, str))
-    if documentary:
+    genres = metadata.get("genres", [])
+    genre_keys = {genre_key(value) for value in genres if isinstance(value, str)}
+    if "theatre" in genre_keys:
+        directory = Path(theatre_root)
+    elif "documentaire" in genre_keys:
         directory = Path(documentary_root)
     else:
-        directory = genre_directory(metadata.get("genres", []), film_root) or Path(suggested).parent
+        directory = genre_directory(genres, film_root) or Path(suggested).parent
     from .collection_destination import container_directory
 
     return container_directory(metadata, directory) / f"{basename}.mkv"
@@ -153,7 +155,7 @@ def confirm_destination(parent, metadata, suggested, enrich=None):
                    f"Genres : {', '.join(metadata.get('genres', [])) or 'à compléter'}\n"
                    f"Pays : {', '.join(metadata.get('countries', [])) or 'à compléter'}")
     explanation = f"Destination proposée :\n{proposed}\n\nTu pourras l’ajuster dans la fenêtre suivante."
-    if (not proposed.is_relative_to(Path("/videos/Documentaires"))
+    if (not any(proposed.is_relative_to(Path("/videos") / folder) for folder in ("Documentaires", "Théâtre"))
             and genre_directory(metadata.get("genres", []), Path("/videos/Films")) is None):
         explanation += "\nAucun dossier unique correspondant à tous les genres : vérifie le répertoire choisi."
     dialog.setInformativeText(explanation)

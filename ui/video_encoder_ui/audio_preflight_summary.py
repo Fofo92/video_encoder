@@ -9,6 +9,7 @@ STATUS_LABELS = {
 }
 
 MODE_LABELS = {
+    "silent": "Muet",
     "french_only": "VF",
     "french_with_burned_subtitles": "VOST",
     "original_without_subtitles": "VM",

@@ -3,6 +3,8 @@
 require_relative 'quarantine_files'
 require_relative 'quarantine_copy_origin'
 
+require_relative 'export_receipt_path'
+
 module VideoEncoder
   # A completed queue job or an exact export receipt is required in addition to files.
   class QuarantineEvidence
@@ -46,13 +48,20 @@ module VideoEncoder
     private
 
     def current_projects(saved, associated)
-      pairs = (saved + associated).uniq { |item| item.values_at('project', 'output') }
-      replacements = saved.flat_map { |item| Array(item['supersedes']) }
+      pairs = (saved + associated).group_by { |item| item.values_at('project', 'output') }
+                                  .values.map { |matches| merge_replacements(matches) }
+      replacements = pairs.flat_map { |item| Array(item['supersedes']) }
       pairs.reject do |item|
         output = item.fetch('output')
         !item.key?('supersedes') && replacements.include?(item.slice('project', 'output')) &&
           !File.exist?(output) && !File.symlink?(output)
       end
+    end
+
+    def merge_replacements(matches)
+      first = matches.first
+      replacements = matches.flat_map { |item| Array(item['supersedes']) }.uniq
+      replacements.empty? ? first : first.merge('supersedes' => replacements)
     end
 
     def relevant_rows
@@ -109,7 +118,7 @@ module VideoEncoder
       project, output = item.values_at('project', 'output')
       return completed!(project, output, digest) unless item.key?('copy_origin')
 
-      receipt = "#{output}.video_encoder-export.json"
+      receipt = ExportReceiptPath.resolve(output, error: QuarantinePolicyError)
       raise QuarantinePolicyError, 'Reçu du changement de version invalide.' unless
         valid_receipt?(receipt, project, output, digest)
     end
@@ -144,7 +153,7 @@ module VideoEncoder
     end
 
     def completed!(project, output, digest)
-      receipt_path = "#{output}.video_encoder-export.json"
+      receipt_path = ExportReceiptPath.resolve(output, error: QuarantinePolicyError)
       valid = if File.exist?(receipt_path) || File.symlink?(receipt_path)
                 valid_receipt?(receipt_path, project, output, digest)
               else

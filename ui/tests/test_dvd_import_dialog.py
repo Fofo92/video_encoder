@@ -31,7 +31,7 @@ class DvdImportDialogTest(unittest.TestCase):
         self.addCleanup(dialog.deleteLater)
         for number in (1, 2, 3):
             dialog.titles.addItem(f'Titre {number}', {'title': number, 'device': '/dev/sr0'})
-        result = {'series_title': 'Code Quantum', 'episodes': [
+        result = {'series_title': 'Code Quantum', 'dvd_edition_id': 18, 'ean': '5050582454376', 'episodes': [
             {'dvd_title': 2, 'season': 2, 'episode': 16, 'record_id': 42,
              'french_title': 'Aux portes de la mort', 'original_title': ''},
             {'dvd_title': 3, 'season': 2, 'episode': 17, 'record_id': 43,
@@ -42,10 +42,28 @@ class DvdImportDialogTest(unittest.TestCase):
         self.assertEqual('Code Quantum', dialog.title.text())
         self.assertEqual((2, 16, 42), (dialog.season.value(), dialog.episode.value(), dialog.selected_menu_record_id()))
         self.assertIn('Au revoir mon ange', dialog.titles.itemText(2))
+        self.assertEqual({'dvd_edition_id': 18, 'ean': '5050582454376'}, dialog.menu_edition)
 
         dialog.titles.setCurrentIndex(0)
         dialog.use_menu_episode(0)
         self.assertIsNone(dialog.selected_menu_record_id())
+
+    def test_copy_sidecar_retains_the_edition_selected_from_the_menu(self):
+        dialog = ui.DvdImportDialog(None, Mock())
+        self.addCleanup(dialog.deleteLater)
+        dialog.titles.addItem('Titre 4', {'title': 4, 'device': '/dev/sr0', 'duration': 2700})
+        dialog.show_menu_episodes({
+            'series_title': 'Code Quantum', 'dvd_edition_id': 18, 'ean': '5050582454376',
+            'episodes': [{'dvd_title': 4, 'record_id': 15124, 'season': 2, 'episode': 8,
+                          'french_title': 'Jimmy', 'original_title': 'Jimmy'}]})
+        copied = {'path': '/commun/to_be_cut/DVD/title.mkv'}
+        with patch.object(ui, 'helper', return_value=copied), \
+                patch.object(ui, 'write_new') as write, \
+                patch.object(dialog, 'finish_copy'):
+            dialog.prepare()
+        sidecar = write.call_args.args[1]
+        self.assertEqual(18, sidecar['menu_episode']['dvd_edition_id'])
+        self.assertEqual('5050582454376', sidecar['menu_episode']['ean'])
 
     def test_resuming_a_copy_uses_the_stored_episode_even_with_another_title_selected(self):
         dialog = ui.DvdImportDialog(None, Mock())

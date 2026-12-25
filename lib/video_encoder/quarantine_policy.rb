@@ -3,6 +3,8 @@
 require_relative 'quarantine_ledger'
 require_relative 'quarantine_evidence'
 
+require_relative 'quarantine_redundancy_candidate'
+
 module VideoEncoder
   # Preview is read-only; each actual deletion rechecks evidence under the queue lock.
   class QuarantinePolicy
@@ -10,6 +12,7 @@ module VideoEncoder
       @ledger = QuarantineLedger.new(database: database, root: root, clock: clock)
       @evidence = QuarantineEvidence.new(database)
       @clock = clock
+      @redundancy_candidate = QuarantineRedundancyCandidate.new(database)
     end
 
     def list
@@ -48,6 +51,17 @@ module VideoEncoder
       result[:deleted] = deleted
       result[:errors].concat(errors)
       result
+    end
+
+    def declare_redundant(id, output)
+      @ledger.synchronize do
+        entry = @ledger.entries.find { |item| item[:id] == id }
+        raise QuarantinePolicyError, 'Entrée active introuvable.' unless entry
+
+        verify_source(entry)
+        @ledger.remember(entry, redundancy_record(entry, output))
+      end
+      list
     end
 
     private
@@ -130,6 +144,9 @@ module VideoEncoder
     def summary(entry)
       item = entry.slice(:id, :path, :original, :entered_at, :delete_after)
       verify_source(entry)
+      candidate = @redundancy_candidate.call(entry)
+      return item.merge(candidate) if candidate
+
       projects, reason = retention_evidence(entry)
       due = Time.iso8601(entry[:delete_after]) <= @clock.call
       item.merge(state: due ? 'due' : 'scheduled', reason: reason, projects: projects)
@@ -137,8 +154,41 @@ module VideoEncoder
       item.merge(state: 'blocked', reason: e.message, projects: [])
     end
 
+    def redundancy_record(entry, output)
+      saved = JSON.parse(entry.fetch(:projects))
+      unless @redundancy_candidate.obsolete_pairs?(saved)
+        raise QuarantinePolicyError, 'Les anciennes associations doivent être examinées.'
+      end
+
+      decision = { 'output' => output, 'signature' => QuarantineFiles.signature(output),
+                   'declared_at' => @clock.call.utc.iso8601(6), 'previous_projects' => saved }
+      verify_redundancy(entry, decision)
+      [{ 'redundant_capture' => decision }]
+    end
+
+    def verify_redundancy(entry, decision)
+      output = decision.fetch('output')
+      signature = QuarantineFiles.signature(output)
+      unless File.extname(output).downcase == '.mkv' && File.size(output).positive? &&
+             signature == decision.fetch('signature') && completed_output?(output)
+        raise QuarantinePolicyError, 'Le MKV conservé a changé ou son encodage achevé est invérifiable.'
+      end
+
+      QuarantineEvidence.new(@ledger.database).verify_inactive!(*entry.values_at(:original, :path))
+    end
+
+    def completed_output?(output)
+      @ledger.database[:jobs].where(output_path: output, status: 'done').any?
+    end
+
     def retention_evidence(entry)
       saved = JSON.parse(entry[:projects])
+      redundant = saved.first&.fetch('redundant_capture', nil) if saved.one?
+      if redundant
+        verify_redundancy(entry, redundant)
+        return [saved, 'Capture déclarée redondante après vérification du MKV conservé.']
+      end
+
       original, path = entry.values_at(:original, :path)
       decision = saved.first&.fetch('discard_incomplete_capture', nil)
       return [@evidence.check(original, path, saved), ''] unless saved.one? && decision

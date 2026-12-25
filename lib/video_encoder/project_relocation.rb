@@ -5,6 +5,7 @@ require 'pathname'
 require_relative 'project_relocation_files'
 require_relative 'removed_project_reference'
 require_relative 'copy_version_replacement'
+require_relative 'quarantine_project_relocation'
 
 module VideoEncoder
   # Moves the project and its outputs while an immediate SQLite transaction
@@ -39,6 +40,7 @@ module VideoEncoder
 
         files.copy
         update_job_paths(files, rows, retired)
+        QuarantineProjectRelocation.new(@database).call(project, files.plan)
       end
       files.finish
       files.project_destination

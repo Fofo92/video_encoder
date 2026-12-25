@@ -106,6 +106,16 @@ RSpec.describe VideoEncoder::TrimProject do
       expect(project.timeline).to eq([first, second])
     end
 
+    it 'keeps the requested order of disjoint segments from the same source' do
+      later = VideoEncoder::Segment.new(source: media, start_frame: 3_000, end_frame: 4_000)
+      earlier = VideoEncoder::Segment.new(source: media, start_frame: 1_000, end_frame: 2_000)
+
+      project.add_segment(later)
+      project.add_segment(earlier)
+
+      expect(project.timeline).to eq([later, earlier])
+    end
+
     it 'rejects overlapping segments defined by frames' do
       first = VideoEncoder::Segment.new(
         source: media,

@@ -55,7 +55,7 @@ class QuarantinePolicyTest(unittest.TestCase):
     def test_opening_the_view_only_lists_and_never_deletes_or_enrolls(self):
         dialog, client = self.dialog([entry('due')])
         client.request.assert_called_once_with()
-        self.assertEqual('Échue', dialog.table.item(0, 3).text())
+        self.assertEqual('Échue', dialog.table.item(0, 4).text())
         self.assertFalse(dialog.enroll_button.isEnabled())
 
     def test_preview_is_read_only_and_reports_due_files(self):
@@ -114,7 +114,7 @@ class QuarantinePolicyTest(unittest.TestCase):
         dialog.table.selectRow(0)
         self.assertFalse(dialog.enroll_button.isEnabled())
         self.assertFalse(dialog.associate_button.isEnabled())
-        self.assertEqual('Vérification nécessaire', dialog.table.item(0, 4).text())
+        self.assertEqual('Vérification nécessaire', dialog.table.item(0, 5).text())
         dialog.enroll()
         client.request.assert_called_once_with()
 
@@ -137,8 +137,8 @@ class QuarantinePolicyTest(unittest.TestCase):
                 self.assertIn('(1)', dialog.hide_absent.text())
                 dialog.hide_absent.setChecked(False)
                 self.assertFalse(dialog.table.isRowHidden(0))
-                self.assertEqual('Absente', dialog.table.item(0, 3).text())
-                self.assertEqual('Conservée', dialog.table.item(1, 3).text())
+                self.assertEqual('Absente', dialog.table.item(0, 4).text())
+                self.assertEqual('Conservée', dialog.table.item(1, 4).text())
 
                 dialog.hide_absent.setChecked(True)
                 missing.touch()

@@ -47,7 +47,8 @@ def proposed_series_directory(metadata, root):
     if not french or not isinstance(year, int) or not 1800 <= year <= 2200:
         return None
     title = title_with_original({"french_title": french, "original_title": original,
-                                 "countries": metadata.get("series_countries", metadata.get("countries", []))})
+                                 "countries": metadata.get("series_countries", metadata.get("countries", []))},
+                                directory=True)
     name = f'{title} ({year})'
     name = re.sub(r'[/\\\x00-\x1f]', '_', name).strip(' .')
     name = name.encode('utf-8')[:220].decode('utf-8', errors='ignore')

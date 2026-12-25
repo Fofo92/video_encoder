@@ -66,7 +66,11 @@ def bind_episode(document, provisional, record_id):
     project = {'project_id': project_id, 'project_path': str(provisional.absolute()),
                'output_path': str(provisional.absolute().with_suffix('.mkv')),
                'source_paths': link.source_paths(document)}
-    response = request_json('dvd_menu_selection', {'project': project, 'record_id': record_id}, config)
+    payload = {'project': project, 'record_id': record_id}
+    edition_id = document.get('dvd', {}).get('edition_id')
+    if edition_id is not None:
+        payload['dvd_edition_id'] = edition_id
+    response = request_json('dvd_menu_selection', payload, config)
     result = link.checked_response(config, response, project_id)
     if result.get('status') != 'identified' or result.get('record_id') != record_id:
         raise ValueError('vidb n’a pas confirmé la fiche choisie dans le menu DVD.')
@@ -210,7 +214,8 @@ def proposals(device, data):
     if not result:
         detail = f' {errors[0]}' if errors else ''
         raise ValueError('Aucune correspondance certaine entre le menu et le catalogue.' + detail)
-    return {'series_title': data['series_title'], 'episodes': result}
+    return {'series_title': data['series_title'], 'episodes': result,
+            'dvd_edition_id': data.get('dvd_edition_id'), 'ean': data.get('ean')}
 
 
 def main():

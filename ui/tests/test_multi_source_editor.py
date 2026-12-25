@@ -174,7 +174,7 @@ class MultiSourceOrderTest(unittest.TestCase):
         session = TrimSession()
         session.add_source(SourceReference("A", Path("a.m2t")))
         session.add_segment(SegmentSelection("A", 100, 200))
-        session.add_segment(SegmentSelection("A", 400, 500))
+        session.add_segment(SegmentSelection("A", 150, 250))
         original = session.segments
         with self.assertRaises(ValueError):
             session.move_segment(0, 1)

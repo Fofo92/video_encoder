@@ -9,11 +9,15 @@ PROFILE = 'dvd-pal-hevc-v1'
 
 
 def new_project(copied, audio, subtitles):
-    return {'format': FORMAT, 'version': 2, 'project_id': str(uuid.uuid4()),
+    document = {'format': FORMAT, 'version': 2, 'project_id': str(uuid.uuid4()),
             'sources': [{'id': 'source', 'path': copied['path']}],
             'dvd': {'profile': PROFILE, 'title': copied['dvd_title'],
                     'signature': copied['signature'], 'duration': copied['duration'],
                     'audio': audio, 'subtitles': subtitles}}
+    episode = copied.get('menu_episode', {})
+    if episode.get('dvd_edition_id') is not None:
+        document['dvd'].update(edition_id=episode['dvd_edition_id'], ean=episode.get('ean'))
+    return document
 
 
 def write_new(path, document):

@@ -3,15 +3,27 @@ from pathlib import Path
 from PySide6 import QtWidgets
 
 
+def marked_output(parent, path):
+    output = Path(path)
+    session = getattr(parent, "trim_session", None)
+    condition = getattr(session, "copy_condition", None)
+    if not isinstance(condition, dict) or condition.get("integrality") != "incomplete":
+        return output
+    if output.suffix.lower() != ".mkv" or output.stem.endswith("_incomplet"):
+        return output
+    return output.with_name(f"{output.stem}_incomplet{output.suffix}")
+
+
 def select_project_output(parent, suggested, current_project=None):
     """Choose one basename and directory for both the project and its output."""
-    selected, _ = choose_project_output(parent, suggested)
+    selected, _ = choose_project_output(parent, marked_output(parent, suggested))
     if not selected:
         return None
 
     output = Path(selected).expanduser()
     if not output.suffix:
         output = output.with_suffix(".mkv")
+    output = marked_output(parent, output)
     error = destination_error(output, current_project)
     if error:
         QtWidgets.QMessageBox.warning(parent, "Destination invalide", error)
@@ -74,7 +86,7 @@ def choose_project_output(parent, suggested):
         def review_current_proposal():
             if review_proposal(parent):
                 destination = revised_destination(parent, Path(path.text()).expanduser())
-                path.setText(str(destination.with_suffix(Path(suggested).suffix)))
+                path.setText(str(marked_output(parent, destination.with_suffix(Path(suggested).suffix))))
 
         review.clicked.connect(review_current_proposal)
         layout.addWidget(review)

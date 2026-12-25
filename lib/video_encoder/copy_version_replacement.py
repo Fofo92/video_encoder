@@ -12,6 +12,20 @@ SUFFIX = ".video_encoder-export.json"
 INACTIVE = {"done", "failed", "interrupted"}
 
 
+def receipt_for(video):
+    visible = Path(str(video) + SUFFIX)
+    directory = video.parent / ".video_encoder"
+    hidden = directory / visible.name
+    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+        raise ValueError(f"Dossier de reçus non sûr : {directory}")
+    for path in (visible, hidden):
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError(f"Reçu non régulier : {path}")
+    if visible.exists() and hidden.exists():
+        raise ValueError(f"Deux reçus pour {video}")
+    return hidden if hidden.exists() else visible
+
+
 def read_json(path):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 2 * 1024 * 1024:
         raise ValueError(f"Fichier JSON absent, trop volumineux ou non régulier : {path}")
@@ -55,9 +69,13 @@ def preparation(project, directory, name):
     target_project, target_video = paths_for(project, directory, name)
     document = read_json(project)
     video = project.with_suffix(".mkv")
-    receipt_path = Path(str(video) + SUFFIX)
+    receipt_path = receipt_for(video)
     receipt = read_json(receipt_path)
     change = document.get("version_change", {})
+    binding = document.get("vidb")
+    if isinstance(binding, dict):
+        # ExportReceipt stores only these binding fields, without catalogue metadata.
+        binding = {key: binding[key] for key in ("record_id", "binding_token") if key in binding}
     valid = (document.get("format") == "video_encoder.copy_version" and document.get("version") == 2
              and change.get("profile") == "VOST" and change.get("source_path") == str(target_video)
              and document.get("sources") == [{"id": "copy", "path": str(target_video)}]
@@ -67,7 +85,7 @@ def preparation(project, directory, name):
              and receipt.get("project_sha256") == digest(project.read_bytes())
              and receipt.get("version_change") == change and receipt.get("roles") == ["original"]
              and receipt.get("project_id") == document.get("project_id")
-             and receipt.get("vidb") == document.get("vidb"))
+             and receipt.get("vidb") == binding)
     if not valid:
         raise ValueError("Le reçu ne prouve pas un changement VOST terminé depuis cette ancienne copie.")
     current = signature(video)
@@ -75,7 +93,7 @@ def preparation(project, directory, name):
     micros = int(modified.timestamp()) * 1_000_000 + modified.microsecond
     if receipt.get("byte_size") != current["size"] or micros != video.stat().st_mtime_ns // 1000:
         raise ValueError("La copie VOST a changé depuis son export.")
-    old_receipt = Path(str(target_video) + SUFFIX)
+    old_receipt = receipt_for(target_video)
     old_files = []
     project_bytes = None
     if target_project.exists() or target_project.is_symlink():

@@ -49,6 +49,25 @@ class TrimSessionTest(unittest.TestCase):
             (first, replacement, last)
         )
 
+    def test_disjoint_segments_from_the_same_source_can_be_reordered(self):
+        first = self.session.add_segment(SegmentSelection("A", 100, 200))
+        second = self.session.add_segment(SegmentSelection("A", 300, 400))
+
+        self.session.move_segment(1, 0)
+
+        self.assertEqual(self.session.segments, (second, first))
+        self.assertEqual([row["start_frame"] for row in self.session.to_document()["timeline"]], [300, 100])
+
+    def test_remove_all_segments_from_one_source_keeps_the_sources(self):
+        self.session.add_segment(SegmentSelection("A", 100, 200))
+        preserved = self.session.add_segment(SegmentSelection("C", 200, 300))
+        self.session.add_segment(SegmentSelection("A", 300, 400))
+
+        self.session.remove_source_segments("A")
+
+        self.assertEqual(self.session.segments, (preserved,))
+        self.assertEqual([source.identifier for source in self.session.sources], ["A", "C"])
+
     def test_rejects_a_segment_with_an_unknown_source(self):
         segment = SegmentSelection(
             source_id="unknown",

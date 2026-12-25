@@ -39,9 +39,9 @@ module VideoEncoder
       return false if previous.source != segment.source
 
       if previous.end_frame && segment.start_frame
-        segment.start_frame <= previous.end_frame + 1
+        segment.start_frame <= previous.end_frame + 1 && previous.start_frame <= segment.end_frame + 1
       else
-        segment.start_time <= previous.end_time
+        segment.start_time <= previous.end_time && previous.start_time <= segment.end_time
       end
     end
   end

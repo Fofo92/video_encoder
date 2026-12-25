@@ -1,0 +1,79 @@
+# frozen_string_literal: true
+
+require 'json'
+require 'optparse'
+require_relative '../lib/video_encoder'
+require_relative '../lib/video_encoder/quarantine_policy'
+
+def absent?(path)
+  !File.exist?(path) && !File.symlink?(path)
+end
+
+def replacement_index(projects, previous_output)
+  indices = projects.each_index.select do |index|
+    item = projects.fetch(index)
+    item['output'] == previous_output && item['project'].is_a?(String)
+  end
+  raise 'Le reçu ne désigne pas un ancien couple unique dans le registre.' unless indices.one?
+
+  indices.first
+end
+
+apply = false
+parser = OptionParser.new do |options|
+  options.banner = 'Usage: repair-quarantine-relocation ID PROJET.json SORTIE.mkv [--apply]'
+  options.on('--apply') { apply = true }
+end
+parser.parse!
+abort parser.to_s unless ARGV.length == 3 && ARGV.first.match?(/\A[1-9]\d*\z/)
+
+id = Integer(ARGV[0], 10)
+project, output = ARGV.drop(1).map { |path| File.expand_path(path) }
+config = VideoEncoder::Config.load
+db = VideoEncoder::Persistence::Database.connect(config.database)
+files = VideoEncoder::QuarantineFiles
+
+begin
+  db.transaction(mode: :immediate) do
+    row = db[:quarantine_sources].where(id: id, deleted_at: nil)
+    entry = row.first
+    raise 'Entrée active introuvable.' unless entry
+
+    ledger = VideoEncoder::QuarantineLedger.new(database: db, root: config.directories.quarantine)
+    source = ledger.validate_path(entry.fetch(:path))
+    original = entry.fetch(:original)
+    unless absent?(original) && JSON.parse(entry.fetch(:signature)) == files.signature(source)
+      raise 'La capture a changé ou son emplacement initial est occupé.'
+    end
+
+    receipt = files.document("#{output}.video_encoder-export.json")
+    previous_output = receipt['previous_output_path']
+    unless previous_output.is_a?(String) && absent?(previous_output)
+      raise 'Le reçu doit désigner un ancien MKV dont le chemin est désormais absent.'
+    end
+
+    projects = JSON.parse(entry.fetch(:projects))
+    index = replacement_index(projects, previous_output)
+    previous = projects.fetch(index)
+    if %w[manual_completion copy_origin supersedes discard_incomplete_capture].any? { |key| previous.key?(key) }
+      raise 'Validation spéciale à examiner.'
+    end
+    old_project = previous.fetch('project')
+    unless old_project == project || absent?(old_project)
+      raise 'L’ancien projet existe encore à un autre emplacement.'
+    end
+
+    projects[index] = previous.except('sha256', 'output_signature').merge('project' => project, 'output' => output)
+    checked = VideoEncoder::QuarantineEvidence.new(db).check(original, source, projects)
+    row.update(projects: JSON.generate(checked)) if apply
+
+    puts "Entrée #{id} #{apply ? 'corrigée' : 'vérifiée en aperçu'} — #{File.basename(source)}"
+    puts "Ancien MKV : #{previous_output}"
+    puts "Nouveau MKV : #{output}"
+    puts "Échéance conservée : #{entry.fetch(:delete_after)}"
+  end
+rescue StandardError => e
+  abort "Entrée #{id} conservée pour examen — #{e.message}"
+ensure
+  db.disconnect
+end
