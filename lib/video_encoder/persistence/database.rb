@@ -14,7 +14,7 @@ module VideoEncoder
       ).freeze
 
       def self.connect(path = 'video_encoder.db')
-        database = Sequel.sqlite(path)
+        database = Sequel.sqlite(path, timeout: 8_000)
 
         Sequel::Migrator.run(database, MIGRATIONS_PATH)
 

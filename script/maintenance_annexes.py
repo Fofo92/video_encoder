@@ -12,6 +12,7 @@ import sqlite3
 import stat
 import subprocess
 import sys
+import time
 
 import simulation_annexes as audit
 
@@ -144,12 +145,39 @@ def process(db, copy, refs, apply, has_table, now=None):
             'Projet retiré' if origin == 'retired' else 'Reçu rangé')
 
 
+ACTIONS = {'Projet et reçu à ranger', 'Projet seul à retirer', 'Reçu seul à ranger',
+           'Date à initialiser ou renouveler'}
+
+
+def busy(db):
+    return db.execute("SELECT 1 FROM jobs WHERE status='running' LIMIT 1").fetchone() is not None
+
+
+def postpone():
+    print('Annexes — tâche en cours, contrôle reporté au prochain passage')
+
+
 def run(db, copies, apply, selected=None):
+    try:
+        return scan(db, copies, apply, selected)
+    except sqlite3.OperationalError as exc:
+        if getattr(exc, 'sqlite_errorcode', 0) & 255 not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise
+        print('Annexes — SQLite occupée, contrôle reporté au prochain passage')
+
+
+def scan(db, copies, apply, selected):
     paths = Counter(item['mkv'] for item in copies)
-    if apply:
-        db.execute(SCHEMA)
-        db.commit()
+    if apply and busy(db):
+        return postpone()
     table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='annex_retirements'").fetchone()
+    if apply and not table:
+        with db:
+            db.execute('BEGIN IMMEDIATE')
+            if busy(db):
+                return postpone()
+            db.execute(SCHEMA)
+        table = True
     counts = Counter()
     failures = 0
     version = None
@@ -160,14 +188,31 @@ def run(db, copies, apply, selected=None):
             counts['Chemin non unique'] += 1
             continue
         try:
-            # Transaction courte par copie. Relire la file si un autre processus a écrit.
-            with db:
-                db.execute('BEGIN IMMEDIATE' if apply else 'BEGIN')
-                current = db.execute('PRAGMA data_version').fetchone()
-                if current != version:
+            # Lire les références dans un instantané court, puis libérer SQLite
+            # avant les accès au disque. Aucun verrou réservé pour les exclusions.
+            current = db.execute('PRAGMA data_version').fetchone()
+            if current != version:
+                with db:
+                    db.execute('BEGIN')
+                    if apply and busy(db):
+                        return postpone()
                     refs = audit.references(db)
-                    version = current
-                result = process(db, copy, refs, apply, table)
+                version = current
+            result = process(db, copy, refs, False, table)
+            if apply and result in ACTIONS:
+                try:
+                    with db:
+                        db.execute('BEGIN IMMEDIATE')
+                        if busy(db):
+                            return postpone()
+                        if db.execute('PRAGMA data_version').fetchone() != version:
+                            result = 'File modifiée, contrôle reporté'
+                        else:
+                            # Refaire tous les contrôles avant le moindre déplacement.
+                            result = process(db, copy, refs, True, table)
+                finally:
+                    # Laisser passer les écritures de la file entre deux opérations.
+                    time.sleep(0.02)
         except OSError as exc:
             result = 'Erreur fichier : ' + str(exc.strerror)
             failures += 1
@@ -196,7 +241,7 @@ def main():
     if not copies:
         raise ValueError('Aucune copie vidb')
     mode = 'rw' if args.ranger else 'ro'
-    db = sqlite3.connect(audit.BASE.resolve(strict=True).as_uri() + '?mode=' + mode, uri=True, timeout=4)
+    db = sqlite3.connect(audit.BASE.resolve(strict=True).as_uri() + '?mode=' + mode, uri=True, timeout=0.25)
     try:
         run(db, copies, args.ranger, args.copie)
     finally:

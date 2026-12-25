@@ -48,6 +48,7 @@ class MaintenanceTest(unittest.TestCase):
         self.db.commit()
 
     def execute(self, active=True):
+        self.db.commit()
         stream = io.StringIO()
         with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
             m.run(self.db, [self.copy], active)
@@ -90,7 +91,7 @@ class MaintenanceTest(unittest.TestCase):
 
     def test_open_job_or_unpurged(self):
         self.db.execute("UPDATE jobs SET status='running'")
-        self.assertIn('Référence ouverte', self.execute())
+        self.assertIn('Référence ouverte', self.execute(False))
         self.db.execute("UPDATE jobs SET status='done'")
         self.db.execute('UPDATE quarantine_sources SET deleted_at=NULL')
         self.assertIn('Référence ouverte', self.execute())
@@ -147,6 +148,54 @@ class MaintenanceTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             m.rename(self.project, self.video)
         self.assertEqual(self.video.read_bytes(), b'film')
+
+    def test_rejected_and_unchanged_files_do_not_reserve_writes(self):
+        self.execute()
+        calls = []
+        self.db.set_trace_callback(calls.append)
+        self.assertIn('délai en cours', self.execute())
+        self.retired.write_bytes(b'changed')
+        self.assertIn('Empreinte', self.execute())
+        self.assertNotIn('BEGIN IMMEDIATE', calls)
+
+    def test_concurrent_queue_write_defers_the_move(self):
+        name = self.db.execute('PRAGMA database_list').fetchone()[2]
+        other = sqlite3.connect(name, timeout=0)
+        self.addCleanup(other.close)
+        original = m.inspect
+
+        def change_queue(copy, refs):
+            result = original(copy, refs)
+            with other:
+                other.execute("UPDATE jobs SET status='running'")
+            return result
+
+        with patch.object(m, 'inspect', change_queue):
+            self.assertIn('contrôle reporté', self.execute())
+        self.assertTrue(self.project.exists() and self.receipt.exists())
+        self.assertIsNone(self.row())
+
+    def test_older_running_job_prevents_any_write(self):
+        self.db.execute("INSERT INTO jobs VALUES ('old','old','running')")
+        for i in range(10):
+            self.db.execute("INSERT INTO jobs VALUES (?,?, 'queued')", (str(i), str(i)))
+        self.db.commit()
+        self.db.execute('PRAGMA query_only=ON')
+        self.assertIn('tâche en cours', self.execute())
+        self.assertFalse(self.db.execute("SELECT 1 FROM sqlite_master WHERE name='annex_retirements'").fetchone())
+
+    def test_unrelated_waiting_job_does_not_block(self):
+        self.db.execute("INSERT INTO jobs VALUES ('other','other','queued')")
+        self.assertIn('Projet et reçu rangés', self.execute())
+
+    def test_writer_gets_priority(self):
+        name = self.db.execute('PRAGMA database_list').fetchone()[2]
+        other = sqlite3.connect(name)
+        self.addCleanup(other.close)
+        other.execute('BEGIN IMMEDIATE')
+        self.db.execute('PRAGMA busy_timeout=0')
+        self.assertIn('SQLite occupée', self.execute())
+        self.assertTrue(self.project.exists() and self.receipt.exists())
 
     def test_symbolic_folder(self):
         self.hidden.parent.symlink_to(self.video.parent)
