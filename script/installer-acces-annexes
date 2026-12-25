@@ -1,0 +1,58 @@
+#!/bin/bash
+# Provisioning only, never called by the nightly job.
+set -euo pipefail
+umask 077
+dir="$HOME/.config/video_encoder"
+file="$dir/annexes.pgpass"
+mkdir -p "$dir"
+if [[ -e "$file" || -L "$file" ]]; then
+  echo "Accès déjà configuré ou fichier existant : $file" >&2
+  exit 1
+fi
+sudo -v
+tmp=$(mktemp "$dir/.annexes.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+sudo -n -u postgres /usr/bin/psql -X -qAt -v ON_ERROR_STOP=1 -d vidb_production >"$tmp" <<'SQL'
+BEGIN;
+SET LOCAL search_path = pg_catalog;
+SET LOCAL password_encryption = 'scram-sha-256';
+CREATE ROLE ve_annexes LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
+ALTER ROLE ve_annexes SET default_transaction_read_only = on;
+GRANT CONNECT ON DATABASE vidb_production TO ve_annexes;
+CREATE SCHEMA ve_maintenance AUTHORIZATION vidb;
+SET LOCAL ROLE vidb;
+CREATE VIEW ve_maintenance.exports AS
+SELECT id, record_id AS fiche, last_known_path AS mkv,
+       jsonb_path_query_array(technical_details::jsonb, '$.video_encoder_provenance.sources[*].name') AS sources,
+       jsonb_build_object(
+         'format', r->'format', 'version', r->'version', 'project_id', r->'project_id',
+         'project_path', r->'project_path', 'project_sha256', r->'project_sha256',
+         'output_path', r->'output_path', 'byte_size', r->'byte_size',
+         'modified_at', r->'modified_at', 'record_id', r#>'{vidb,record_id}',
+         'special', r ?| ARRAY['version_change','copy_version_replacement','previous_output_path']
+       ) AS preuve
+FROM public.video_assets
+CROSS JOIN LATERAL (SELECT technical_details::jsonb->'video_encoder_export' AS r) AS x
+WHERE status = 'present' AND r IS NOT NULL AND technical_details::jsonb ? 'video_encoder_provenance';
+REVOKE ALL ON SCHEMA ve_maintenance FROM PUBLIC;
+REVOKE ALL ON ve_maintenance.exports FROM PUBLIC;
+GRANT USAGE ON SCHEMA ve_maintenance TO ve_annexes;
+GRANT SELECT ON ve_maintenance.exports TO ve_annexes;
+RESET ROLE;
+DO $$
+DECLARE secret text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+BEGIN
+  IF has_table_privilege('ve_annexes','public.video_assets','SELECT,INSERT,UPDATE,DELETE') THEN
+    RAISE EXCEPTION 'Droits directs inattendus sur video_assets';
+  END IF;
+  EXECUTE format('ALTER ROLE ve_annexes PASSWORD %L', secret);
+  PERFORM set_config('ve_maintenance.secret', secret, true);
+END $$;
+SELECT '127.0.0.1:' || current_setting('port') || ':vidb_production:ve_annexes:' ||
+       current_setting('ve_maintenance.secret');
+COMMIT;
+SQL
+test "$(wc -l < "$tmp")" -eq 1
+grep -Eq '^127\.0\.0\.1:[0-9]+:vidb_production:ve_annexes:[a-f0-9]{64}$' "$tmp"
+ln -- "$tmp" "$file"
+echo "Accès créé dans $file"

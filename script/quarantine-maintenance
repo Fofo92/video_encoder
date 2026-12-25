@@ -6,4 +6,7 @@ cd -- "$PROJECT_ROOT"
 status=0
 bundle exec ruby bin/video_encoder quarantine sweep --apply || status=$?
 bundle exec ruby bin/video_encoder project-trash sweep --apply || status=$?
+if [[ "$status" -eq 0 && -f "$HOME/.config/video_encoder/annexes.pgpass" ]]; then
+  timeout 180s /usr/bin/python3 script/simulation_annexes.py || status=$?
+fi
 exit "$status"
