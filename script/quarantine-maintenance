@@ -7,6 +7,10 @@ status=0
 bundle exec ruby bin/video_encoder quarantine sweep --apply || status=$?
 bundle exec ruby bin/video_encoder project-trash sweep --apply || status=$?
 if [[ "$status" -eq 0 && -f "$HOME/.config/video_encoder/annexes.pgpass" ]]; then
-  timeout 180s /usr/bin/python3 script/simulation_annexes.py || status=$?
+  options=()
+  if [[ -f "$HOME/.config/video_encoder/rangement-actif" ]]; then
+    options+=(--ranger)
+  fi
+  timeout 180s /usr/bin/python3 script/maintenance_annexes.py "${options[@]}" || status=$?
 fi
 exit "$status"
